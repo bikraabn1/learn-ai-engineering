@@ -1,0 +1,6 @@
+{
+    "javascript.suggest.enabled": false,
+    "typescript.suggest.enabled": false,
+    "editor.inlineSuggest.suppressInSnippetMode": false,
+    "editor.suggest.showKeywords": false
+}
