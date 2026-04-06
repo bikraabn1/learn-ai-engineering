@@ -1,14 +1,19 @@
 import pandas as pd
 import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+import warnings
 from sklearn.datasets import make_classification
 from sklearn.model_selection import train_test_split
 from sklearn.feature_selection import SelectKBest, f_classif
-from sklearn.preprocessing import OneHotEncoder, StandardScaler, KBinsDiscretizer
+from sklearn.preprocessing import OneHotEncoder, StandardScaler, KBinsDiscretizer, LabelEncoder
 from sklearn.compose import ColumnTransformer
 from sklearn.pipeline import Pipeline
+from sklearn.ensemble import RandomForestClassifier
 from imblearn.over_sampling import SMOTE
 from collections import Counter
-from sklearn.ensemble import RandomForestClassifier
+
+warnings.filterwarnings("ignore", category=FutureWarning)
 
 X, y = make_classification(
         n_samples=1000, 
@@ -39,14 +44,52 @@ indices = np.argsort(importances)[::-1]
 
 threshold = 0.05
 important_feature_indices = [i for i in range(len(importances)) if importances[i] >= threshold]
-
-print("Fitur yang dipilih dengan Embedded Methods (diatas ambang batas) :")
-
-for i in important_feature_indices:
-    print(f"{X_integer.columns[i]} : {importances[i]}")
     
 important_features = X_integer.columns[important_feature_indices]
 
 X_important = X_integer[important_features]
 
-print("\n Dimensi data pelatihan dengan fitur penting : ", X_important.shape)
+X_selected = pd.concat([X_important, X['Fitur_12']], axis=1)
+X_selected = pd.concat([X_selected, X['Fitur_13']], axis=1)
+
+label_encoder = LabelEncoder()
+
+X_selected['Fitur_12'] = label_encoder.fit_transform(X_selected['Fitur_12'])
+X_selected['Fitur_13'] = label_encoder.fit_transform(X_selected['Fitur_13'])
+
+numeric_columns = X_selected.select_dtypes(include=['int64', 'float64']).columns
+numeric_columns = numeric_columns.drop(['Fitur_12', 'Fitur_13'])
+
+X_cleaned = X_important.copy()
+
+for col in numeric_columns : 
+    Q1 = X_important[col].quantile(0.25)
+    Q3 = X_important[col].quantile(0.75)
+    IQR = Q3 - Q1
+    lower_bound = Q1 - 1.5 * IQR
+    upper_bound = Q3 + 1.5 * IQR
+    
+    outliers = X_cleaned[(X_cleaned[col] < lower_bound) | (X_cleaned[col] > upper_bound)]
+    
+    X_cleaned = X_cleaned.drop(outliers.index)
+    y = y.drop(outliers.index)
+    
+smote = SMOTE(random_state=42)
+
+X_resampled, y_resampled = smote.fit_resample(X_cleaned, y)
+
+X_resampled = pd.DataFrame(X_resampled)
+y_resampled = pd.Series(y_resampled, name='Target')
+
+scaler = StandardScaler()
+
+X_resampled[important_features] = scaler.fit_transform(X_resampled[important_features])
+
+plt.figure(figsize=(10, 6))
+
+for col in X_resampled.columns :
+    sns.histplot(X_resampled[col], kde=True, label=col, bins=30, element='step')
+    
+plt.title('Distribusi Kelas setelah Scaling (Histogram)')
+plt.legend()
+plt.show()
